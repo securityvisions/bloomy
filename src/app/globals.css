@@ -1,0 +1,124 @@
+@import "tailwindcss";
+
+@font-face {
+  font-family: "Peyda";
+  src: url("/fonts/Peyda-Regular.ttf") format("truetype");
+  font-weight: 400;
+  font-style: normal;
+  font-display: swap;
+}
+
+@font-face {
+  font-family: "Peyda";
+  src: url("/fonts/Peyda-Medium.ttf") format("truetype");
+  font-weight: 500;
+  font-style: normal;
+  font-display: swap;
+}
+
+@font-face {
+  font-family: "Peyda";
+  src: url("/fonts/Peyda-SemiBold.ttf") format("truetype");
+  font-weight: 600;
+  font-style: normal;
+  font-display: swap;
+}
+
+@font-face {
+  font-family: "Peyda";
+  src: url("/fonts/Peyda-Bold.ttf") format("truetype");
+  font-weight: 700;
+  font-style: normal;
+  font-display: swap;
+}
+
+@font-face {
+  font-family: "Peyda";
+  src: url("/fonts/Peyda-ExtraBold.ttf") format("truetype");
+  font-weight: 800;
+  font-style: normal;
+  font-display: swap;
+}
+
+@font-face {
+  font-family: "Peyda";
+  src: url("/fonts/Peyda-Black.ttf") format("truetype");
+  font-weight: 900;
+  font-style: normal;
+  font-display: swap;
+}
+
+:root {
+  --paper: #F6F3EC;
+  --paper-tone: #EDE8DD;
+  --paper-deep: #E5DFD2;
+  --paper-blush: #F8E8E6;
+  --ink: #171615;
+  --ink-muted: #6F6962;
+  --ink-faint: #A69F96;
+  --charcoal: #151413;
+  --charcoal-tone: #23211F;
+  --red: #E61919;
+  --red-deep: #B81212;
+}
+
+@theme inline {
+  --color-paper: var(--paper);
+  --color-paper-tone: var(--paper-tone);
+  --color-paper-deep: var(--paper-deep);
+  --color-paper-blush: var(--paper-blush);
+  --color-ink: var(--ink);
+  --color-ink-muted: var(--ink-muted);
+  --color-ink-faint: var(--ink-faint);
+  --color-charcoal: var(--charcoal);
+  --color-charcoal-tone: var(--charcoal-tone);
+  --color-red: var(--red);
+  --color-red-deep: var(--red-deep);
+  --font-sans: "Peyda", system-ui, -apple-system, sans-serif;
+}
+
+* {
+  box-sizing: border-box;
+  -webkit-tap-highlight-color: transparent;
+}
+
+html,
+body {
+  margin: 0;
+  padding: 0;
+  background-color: #E7E2D7;
+  color: var(--ink);
+  font-family: "Peyda", system-ui, sans-serif;
+  direction: rtl;
+  -webkit-font-smoothing: antialiased;
+}
+
+/* Tactile perforated stamp edge effect using radial-gradient mask */
+.stamp-perforated {
+  position: relative;
+  background: var(--paper);
+  --r: 6px;
+  -webkit-mask:
+    radial-gradient(var(--r) at 0 0, transparent 98%, #000 100%) 0 0 / 16px 16px repeat-x,
+    radial-gradient(var(--r) at 0 100%, transparent 98%, #000 100%) 0 100% / 16px 16px repeat-x;
+  mask-composite: intersect;
+}
+
+/* Subtle paper grain overlay (zero blur/glass, pure archival materiality) */
+.paper-grain {
+  background-image: radial-gradient(rgba(23, 22, 21, 0.035) 1px, transparent 0);
+  background-size: 14px 14px;
+}
+
+/* Custom thin matte scrollbar */
+::-webkit-scrollbar {
+  width: 4px;
+  height: 4px;
+}
+::-webkit-scrollbar-track {
+  background: transparent;
+}
+::-webkit-scrollbar-thumb {
+  background: rgba(23, 22, 21, 0.16);
+  border-radius: 999px;
+}
