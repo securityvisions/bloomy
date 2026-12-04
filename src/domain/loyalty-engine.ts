@@ -1,6 +1,11 @@
 import type { LoyaltyCard, LoyaltyRewardMilestone } from "./types";
 
-export const LOYALTY_MILESTONES: readonly { readonly threshold: 3 | 5 | 10; readonly titleFa: string }[] = [
+export const LOYALTY_COOLDOWN_MS = 2 * 60 * 60 * 1000; // 2 hours between stamps at same cafe
+
+export const LOYALTY_MILESTONES: readonly {
+  readonly threshold: 3 | 5 | 10;
+  readonly titleFa: string;
+}[] = [
   { threshold: 3, titleFa: "۱۵٪ تخفیف سفارش بعدی" },
   { threshold: 5, titleFa: "۱ قهوه تخصصی رایگان" },
   { threshold: 10, titleFa: "۲ قهوه رایگان + تمبر فویل طلایی" },
@@ -26,7 +31,19 @@ export function evaluateLoyaltyMilestones(card: LoyaltyCard): {
 export function applyLoyaltyStamp(
   card: LoyaltyCard,
   now: Date,
-): { readonly card: LoyaltyCard; readonly newlyUnlocked: readonly (3 | 5 | 10)[] } {
+):
+  | { readonly ok: true; readonly card: LoyaltyCard; readonly newlyUnlocked: readonly (3 | 5 | 10)[] }
+  | { readonly ok: false; readonly reasonFa: string } {
+  if (card.lastStampedAtIso) {
+    const elapsedMs = now.getTime() - Date.parse(card.lastStampedAtIso);
+    if (!Number.isNaN(elapsedMs) && elapsedMs < LOYALTY_COOLDOWN_MS) {
+      return {
+        ok: false,
+        reasonFa: "مهر قبلی این کافه همین تازگی ثبت شده؛ برای مهر بعدی حداقل ۲ ساعت فاصله لازم است.",
+      };
+    }
+  }
+
   const nextCount = card.stampCount + 1;
   const updated: LoyaltyCard = {
     ...card,
@@ -39,7 +56,7 @@ export function applyLoyaltyStamp(
     (m) => card.stampCount < m.threshold && nextCount >= m.threshold,
   ).map((m) => m.threshold);
 
-  return { card: updated, newlyUnlocked };
+  return { ok: true, card: updated, newlyUnlocked };
 }
 
 export function redeemLoyaltyMilestone(

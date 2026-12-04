@@ -50,7 +50,7 @@ export interface BloomyStore {
 
   // BrewRecipes
   listBrewRecipes(tasterId: string): readonly BrewRecipe[];
-  insertBrewRecipe(recipe: BrewRecipe): void;
+  saveBrewRecipe(recipe: BrewRecipe): void;
 
   // Advanced Mode B2B
   listRoastProfileProposals(tasterId: string): readonly RoastProfileProposal[];

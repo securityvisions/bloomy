@@ -77,10 +77,9 @@ export function computeCaffeineCurve(input: ComputeCaffeineInput): CaffeineCurve
       ? 0
       : Math.floor(remainingBedtimeHeadroom / decayFactorToBedtime);
 
-  // 13 points across a 24-hour projection (every 2 hours from 0h to +24h)
+  // 25 hourly points across a 24-hour projection (0h through +24h)
   const points: CaffeineCurvePoint[] = [];
-  for (let step = 0; step <= 12; step++) {
-    const offsetHours = step * 2;
+  for (let offsetHours = 0; offsetHours <= 24; offsetHours++) {
     const pointMs = nowMs + offsetHours * MS_PER_HOUR;
     const pointDate = new Date(pointMs);
     points.push({

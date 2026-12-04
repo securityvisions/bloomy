@@ -1,17 +1,22 @@
-import { NextResponse } from "next/server";
 import { z } from "zod";
 import { drinkLogSchema } from "@/server/api-schemas";
 import { getBloomyService } from "@/server/runtime";
-import { jsonErrorResponse, jsonWithSession, resolveTasterSession } from "@/server/session";
+import {
+  jsonErrorResponse,
+  jsonWithSession,
+  parseValidatedBody,
+  resolveTasterSession,
+} from "@/server/session";
 
 export async function POST(request: Request) {
   try {
     const session = await resolveTasterSession();
-    const body = await request.json();
-    const parsed = drinkLogSchema.safeParse(body);
-    if (!parsed.success) {
-      return NextResponse.json({ error: "اطلاعات نوشیدنی نامعتبر است." }, { status: 400 });
-    }
+    const parsed = await parseValidatedBody(
+      request,
+      drinkLogSchema,
+      "اطلاعات نوشیدنی نامعتبر است.",
+    );
+    if (!parsed.ok) return parsed.response;
 
     const service = getBloomyService();
     service.logDrink(session.tasterId, parsed.data);
@@ -24,11 +29,12 @@ export async function POST(request: Request) {
 export async function DELETE(request: Request) {
   try {
     const session = await resolveTasterSession();
-    const body = await request.json();
-    const parsed = z.object({ logId: z.string().min(1) }).safeParse(body);
-    if (!parsed.success) {
-      return NextResponse.json({ error: "شناسه نوشیدنی مشخص نشده است." }, { status: 400 });
-    }
+    const parsed = await parseValidatedBody(
+      request,
+      z.object({ logId: z.string().min(1) }),
+      "شناسه نوشیدنی مشخص نشده است.",
+    );
+    if (!parsed.ok) return parsed.response;
 
     const service = getBloomyService();
     service.removeDrinkLog(session.tasterId, parsed.data.logId);

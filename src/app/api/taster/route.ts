@@ -1,16 +1,21 @@
-import { NextResponse } from "next/server";
 import { tasterPatchSchema } from "@/server/api-schemas";
 import { getBloomyService } from "@/server/runtime";
-import { jsonErrorResponse, jsonWithSession, resolveTasterSession } from "@/server/session";
+import {
+  jsonErrorResponse,
+  jsonWithSession,
+  parseValidatedBody,
+  resolveTasterSession,
+} from "@/server/session";
 
 export async function PATCH(request: Request) {
   try {
     const session = await resolveTasterSession();
-    const body = await request.json();
-    const parsed = tasterPatchSchema.safeParse(body);
-    if (!parsed.success) {
-      return NextResponse.json({ error: "ورودی تنظیمات نامعتبر است." }, { status: 400 });
-    }
+    const parsed = await parseValidatedBody(
+      request,
+      tasterPatchSchema,
+      "ورودی تنظیمات نامعتبر است.",
+    );
+    if (!parsed.ok) return parsed.response;
 
     const service = getBloomyService();
     if (parsed.data.onboardingCompleted) {
@@ -26,8 +31,7 @@ export async function PATCH(request: Request) {
       sleepThresholdMg: parsed.data.sleepThresholdMg,
     });
 
-    const snapshot = service.getBootstrapSnapshot(session.tasterId);
-    return jsonWithSession(snapshot, session);
+    return jsonWithSession(service.getBootstrapSnapshot(session.tasterId), session);
   } catch (error) {
     return jsonErrorResponse(error);
   }

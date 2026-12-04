@@ -25,24 +25,26 @@ export type DrinkKind =
   | "matcha"
   | "cold_brew";
 
+export type PalateScale = 1 | 2 | 3 | 4 | 5;
+
 export interface TasteQuizAnswers {
   readonly preferredBrewMethod: BrewMethod;
   /** 1 = very low acidity, 5 = bright lively acidity */
-  readonly acidityPreference: 1 | 2 | 3 | 4 | 5;
+  readonly acidityPreference: PalateScale;
   /** 1 = tea-like light body, 5 = syrupy heavy body */
-  readonly bodyPreference: 1 | 2 | 3 | 4 | 5;
+  readonly bodyPreference: PalateScale;
   /** 1 = light Nordic roast, 5 = developed espresso roast */
-  readonly roastPreference: 1 | 2 | 3 | 4 | 5;
+  readonly roastPreference: PalateScale;
   readonly preferredFlavorFamilies: readonly FlavorFamily[];
   readonly milkHabit: "black" | "sometimes_milk" | "milk_forward";
 }
 
 export interface PalateProfile {
   readonly preferredBrewMethod: BrewMethod;
-  readonly acidity: number;
-  readonly sweetness: number;
-  readonly body: number;
-  readonly roastIntensity: number;
+  readonly acidity: PalateScale;
+  readonly sweetness: PalateScale;
+  readonly body: PalateScale;
+  readonly roastIntensity: PalateScale;
   readonly flavorFamilies: readonly FlavorFamily[];
   readonly milkHabit: "black" | "sometimes_milk" | "milk_forward";
   readonly archetypeTitleFa: string;
@@ -233,7 +235,7 @@ export interface BrewRecipe {
   readonly createdAtIso: string;
 }
 
-export type StoryTemplateId =
+export type StoryArtifactKind =
   | "museum_stamp"
   | "tasting_ticket"
   | "cafe_receipt"
@@ -250,7 +252,7 @@ export interface StoryDynamicPalette {
 }
 
 export interface StoryArtifactPayload {
-  readonly templateId: StoryTemplateId;
+  readonly artifactKind: StoryArtifactKind;
   readonly transparentSticker: boolean;
   readonly palette: StoryDynamicPalette;
   readonly coffeeNameFa: string;

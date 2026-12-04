@@ -94,6 +94,10 @@ export const brewRecipeSchema = z.object({
   notesFa: z.string().max(240).optional(),
 });
 
+export const brewRecipeUpdateSchema = brewRecipeSchema.extend({
+  recipeId: z.string().min(1),
+});
+
 export const b2bActionSchema = z.discriminatedUnion("action", [
   z.object({
     action: z.literal("roast_proposal"),

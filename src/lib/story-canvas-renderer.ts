@@ -105,7 +105,7 @@ export async function renderStoryArtifactToPng(
     ctx.clearRect(0, 0, W, H);
   }
 
-  if (payload.templateId === "museum_stamp") {
+  if (payload.artifactKind === "museum_stamp") {
     const sx = 120;
     const sy = 250;
     const sw = 840;
@@ -193,7 +193,7 @@ export async function renderStoryArtifactToPng(
     ctx.font = '600 24px "Peyda", sans-serif';
     ctx.fillText(payload.dateLabelFa, sx + 74, sy + 1192);
     drawBloomyMon(ctx, sx + sw - 96, sy + 1184, 22, palette.accentRed, palette.surfacePaper);
-  } else if (payload.templateId === "tasting_ticket") {
+  } else if (payload.artifactKind === "tasting_ticket") {
     const tx = 130;
     const ty = 280;
     const tw = 820;
@@ -269,7 +269,7 @@ export async function renderStoryArtifactToPng(
       bx += w + 8;
     }
     drawBloomyMon(ctx, tx + tw - 76, ty + 1210, 20, palette.accentRed, palette.surfacePaper);
-  } else if (payload.templateId === "cafe_receipt") {
+  } else if (payload.artifactKind === "cafe_receipt") {
     const rx = 170;
     const ry = 230;
     const rw = 740;
@@ -346,7 +346,7 @@ export async function renderStoryArtifactToPng(
     ctx.restore();
 
     drawBloomyMon(ctx, rx + rw - 92, ry + 1235, 22, palette.accentRed, palette.surfacePaper);
-  } else if (payload.templateId === "bloomy_blend") {
+  } else if (payload.artifactKind === "bloomy_blend") {
     // Spotify Blend-inspired two-taster compatibility poster
     const cx = W / 2;
     ctx.save();

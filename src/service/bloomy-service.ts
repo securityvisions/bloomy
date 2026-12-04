@@ -333,6 +333,18 @@ export function createBloomyService(deps: BloomyServiceDeps) {
     };
   }
 
+  function createEmptyLoyaltyCard(tasterId: string, cafeId: string): LoyaltyCard {
+    return {
+      id: `lc_${tasterId}_${cafeId}`,
+      tasterId,
+      cafeId,
+      stampCount: 0,
+      lifetimeStamps: 0,
+      redeemedMilestones: [],
+      lastStampedAtIso: null,
+    };
+  }
+
   function listLoyaltyCardViews(tasterId: string): readonly LoyaltyCardView[] {
     const cafes = store.listCafes();
     const existingByCafe = new Map(
@@ -340,15 +352,7 @@ export function createBloomyService(deps: BloomyServiceDeps) {
     );
 
     return cafes.map((cafe) => {
-      const card = existingByCafe.get(cafe.id) ?? {
-        id: `lc_${tasterId}_${cafe.id}`,
-        tasterId,
-        cafeId: cafe.id,
-        stampCount: 0,
-        lifetimeStamps: 0,
-        redeemedMilestones: [],
-        lastStampedAtIso: null,
-      };
+      const card = existingByCafe.get(cafe.id) ?? createEmptyLoyaltyCard(tasterId, cafe.id);
       return toLoyaltyCardView(card, cafe);
     });
   }
@@ -371,17 +375,12 @@ export function createBloomyService(deps: BloomyServiceDeps) {
       }
     }
 
-    const current: LoyaltyCard = store.getLoyaltyCard(tasterId, cafeId) ?? {
-      id: `lc_${tasterId}_${cafeId}`,
-      tasterId,
-      cafeId,
-      stampCount: 0,
-      lifetimeStamps: 0,
-      redeemedMilestones: [],
-      lastStampedAtIso: null,
-    };
+    const current = store.getLoyaltyCard(tasterId, cafeId) ?? createEmptyLoyaltyCard(tasterId, cafeId);
 
     const result = applyLoyaltyStamp(current, now());
+    if (!result.ok) {
+      throw new BloomyDomainError(result.reasonFa, 429);
+    }
     store.saveLoyaltyCard(result.card);
     return {
       card: toLoyaltyCardView(result.card, cafe),
@@ -432,8 +431,53 @@ export function createBloomyService(deps: BloomyServiceDeps) {
       notesFa: input.notesFa?.trim() || undefined,
       createdAtIso: now().toISOString(),
     };
-    store.insertBrewRecipe(recipe);
+    store.saveBrewRecipe(recipe);
     return recipe;
+  }
+
+  function updateBrewRecipe(
+    tasterId: string,
+    recipeId: string,
+    input: NewBrewRecipeInput,
+  ): BrewRecipe {
+    getOrCreateTaster(tasterId);
+    const existing = store.listBrewRecipes(tasterId).find((r) => r.id === recipeId);
+    if (!existing) {
+      throw new BloomyDomainError("رسپی مورد نظر یافت نشد.", 404);
+    }
+    if (existing.tasterId !== tasterId) {
+      throw new BloomyDomainError("فقط رسپی‌های شخصی خودت را می‌توانی ویرایش کنی.", 403);
+    }
+    const validation = validateBrewRecipeInput(input);
+    if (!validation.ok) {
+      throw new BloomyDomainError(validation.reasonFa, 400);
+    }
+
+    const updated: BrewRecipe = {
+      ...existing,
+      titleFa: input.titleFa.trim(),
+      brewMethod: input.brewMethod,
+      coffeeLotId: input.coffeeLotId,
+      doseGrams: input.doseGrams,
+      waterGrams: input.waterGrams,
+      grindSizeFa: input.grindSizeFa.trim(),
+      waterTempCelsius: input.waterTempCelsius,
+      steps: input.steps,
+      notesFa: input.notesFa?.trim() || undefined,
+    };
+    store.saveBrewRecipe(updated);
+    return updated;
+  }
+
+  function requireAdvancedMode(tasterId: string): Taster {
+    const taster = getOrCreateTaster(tasterId);
+    if (!taster.advancedModeEnabled) {
+      throw new BloomyDomainError(
+        "برای استفاده از ابزارهای حرفه‌ای B2B ابتدا حالت پیشرفته (Advanced Mode) را فعال کن.",
+        403,
+      );
+    }
+    return taster;
   }
 
   function submitRoastProfileProposal(
@@ -447,7 +491,7 @@ export function createBloomyService(deps: BloomyServiceDeps) {
       readonly notesFa: string;
     },
   ): RoastProfileProposal {
-    getOrCreateTaster(tasterId);
+    requireAdvancedMode(tasterId);
     const roastery = store.listRoasteries().find((r) => r.id === input.roasteryId);
     if (!roastery) {
       throw new BloomyDomainError("رُستری انتخاب‌شده در دیتابیس وجود ندارد.", 404);
@@ -482,7 +526,7 @@ export function createBloomyService(deps: BloomyServiceDeps) {
       readonly requestedDateFa: string;
     },
   ): RestockOrder {
-    getOrCreateTaster(tasterId);
+    requireAdvancedMode(tasterId);
     if (input.quantityKg <= 0) {
       throw new BloomyDomainError("مقدار سفارش باید بیشتر از صفر کیلوگرم باشد.", 400);
     }
@@ -506,6 +550,7 @@ export function createBloomyService(deps: BloomyServiceDeps) {
     orderId: string,
     status: RestockOrderStatus,
   ): RestockOrder {
+    requireAdvancedMode(tasterId);
     const existing = store.listRestockOrders(tasterId).find((o) => o.id === orderId);
     if (!existing) {
       throw new BloomyDomainError("سفارش مورد نظر پیدا نشد.", 404);
@@ -566,6 +611,7 @@ export function createBloomyService(deps: BloomyServiceDeps) {
     awardLoyaltyStamp,
     redeemLoyaltyReward,
     saveBrewRecipe,
+    updateBrewRecipe,
     submitRoastProfileProposal,
     createRestockOrder,
     updateRestockOrderStatus,

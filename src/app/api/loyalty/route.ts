@@ -1,16 +1,21 @@
-import { NextResponse } from "next/server";
 import { loyaltyActionSchema } from "@/server/api-schemas";
 import { getBloomyService } from "@/server/runtime";
-import { jsonErrorResponse, jsonWithSession, resolveTasterSession } from "@/server/session";
+import {
+  jsonErrorResponse,
+  jsonWithSession,
+  parseValidatedBody,
+  resolveTasterSession,
+} from "@/server/session";
 
 export async function POST(request: Request) {
   try {
     const session = await resolveTasterSession();
-    const body = await request.json();
-    const parsed = loyaltyActionSchema.safeParse(body);
-    if (!parsed.success) {
-      return NextResponse.json({ error: "درخواست کارت مهر معتبر نیست." }, { status: 400 });
-    }
+    const parsed = await parseValidatedBody(
+      request,
+      loyaltyActionSchema,
+      "درخواست کارت مهر معتبر نیست.",
+    );
+    if (!parsed.ok) return parsed.response;
 
     const service = getBloomyService();
     let newlyUnlocked: readonly (3 | 5 | 10)[] = [];

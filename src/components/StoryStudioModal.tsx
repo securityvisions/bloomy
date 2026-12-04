@@ -11,14 +11,17 @@ import {
   X,
 } from "lucide-react";
 import { toPersianDigits } from "@/domain/persian";
-import { buildStoryArtifactPayload } from "@/domain/story-artifact-engine";
-import type { StoryTemplateId } from "@/domain/types";
+import {
+  buildStoryArtifactPayload,
+  computeMonthlyDrinkStats,
+} from "@/domain/story-artifact-engine";
+import type { StoryArtifactKind } from "@/domain/types";
 import { renderStoryArtifactToPng } from "@/lib/story-canvas-renderer";
 import type { BloomyBootstrapSnapshot } from "@/service/bloomy-service";
 import { BloomyMark } from "./BloomyMark";
 
-const TEMPLATE_OPTIONS: readonly {
-  readonly id: StoryTemplateId;
+const ARTIFACT_OPTIONS: readonly {
+  readonly id: StoryArtifactKind;
   readonly labelFa: string;
   readonly tagFa: string;
 }[] = [
@@ -42,7 +45,7 @@ export function StoryStudioModal({
   readonly onClose: () => void;
   readonly onAwardLoyaltyFromStory: (cafeId: string) => Promise<void>;
 }) {
-  const [templateId, setTemplateId] = useState<StoryTemplateId>("museum_stamp");
+  const [artifactKind, setArtifactKind] = useState<StoryArtifactKind>("museum_stamp");
   const [coffeeLotId, setCoffeeLotId] = useState<string>(
     initialCoffeeLotId ?? snapshot.coffeeMatches[0]?.coffeeLot.id ?? snapshot.coffeeLots[0]!.id,
   );
@@ -63,35 +66,35 @@ export function StoryStudioModal({
   const matchPercent =
     snapshot.coffeeMatches.find((m) => m.coffeeLot.id === selectedLot.id)?.matchPercent ?? 96;
 
-  const payload = useMemo(
-    () =>
-      buildStoryArtifactPayload({
-        templateId,
-        transparentSticker,
-        coffeeLot: selectedLot,
-        roastery: selectedRoastery,
-        cafe: selectedCafe,
-        matchPercent,
-        palateProfile: snapshot.taster.palateProfile,
-        customPhotoUrl: uploadedPhotoUrl ?? undefined,
-        blendPartnerNameFa: partnerName,
-        monthlyCupCount: Math.max(18, snapshot.drinkLogs.length),
-        monthlyStreakDays: Math.max(12, snapshot.drinkLogs.length),
-        now: new Date(),
-      }),
-    [
-      templateId,
+  const payload = useMemo(() => {
+    const now = new Date();
+    const monthlyStats = computeMonthlyDrinkStats(snapshot.drinkLogs, now);
+    return buildStoryArtifactPayload({
+      artifactKind,
       transparentSticker,
-      selectedLot,
-      selectedRoastery,
-      selectedCafe,
+      coffeeLot: selectedLot,
+      roastery: selectedRoastery,
+      cafe: selectedCafe,
       matchPercent,
-      snapshot.taster.palateProfile,
-      uploadedPhotoUrl,
-      partnerName,
-      snapshot.drinkLogs.length,
-    ],
-  );
+      palateProfile: snapshot.taster.palateProfile,
+      customPhotoUrl: uploadedPhotoUrl ?? undefined,
+      blendPartnerNameFa: partnerName,
+      monthlyCupCount: monthlyStats.monthlyCupCount,
+      monthlyStreakDays: monthlyStats.consecutiveStreakDays,
+      now,
+    });
+  }, [
+    artifactKind,
+    transparentSticker,
+    selectedLot,
+    selectedRoastery,
+    selectedCafe,
+    matchPercent,
+    snapshot.taster.palateProfile,
+    uploadedPhotoUrl,
+    partnerName,
+    snapshot.drinkLogs,
+  ]);
 
   function handlePhotoUpload(e: React.ChangeEvent<HTMLInputElement>) {
     const file = e.target.files?.[0];
@@ -104,7 +107,7 @@ export function StoryStudioModal({
     setExporting(true);
     try {
       const blob = await renderStoryArtifactToPng(payload);
-      const filename = `bloomy-${payload.templateId}${payload.transparentSticker ? "-sticker" : ""}.png`;
+      const filename = `bloomy-${payload.artifactKind}${payload.transparentSticker ? "-sticker" : ""}.png`;
 
       if (mode === "share" && typeof navigator !== "undefined" && navigator.share) {
         const file = new File([blob], filename, { type: "image/png" });
@@ -173,7 +176,7 @@ export function StoryStudioModal({
             }}
             className="relative flex aspect-[9/16] w-[248px] items-center justify-center overflow-hidden rounded-[26px] p-4 ring-1 ring-paper/15"
           >
-            {templateId === "museum_stamp" && (
+            {artifactKind === "museum_stamp" && (
               <div
                 style={{ backgroundColor: payload.palette.surfacePaper, color: payload.palette.ink }}
                 className="stamp-perforated flex w-full flex-col p-3 shadow-2xl"
@@ -207,7 +210,7 @@ export function StoryStudioModal({
               </div>
             )}
 
-            {templateId === "tasting_ticket" && (
+            {artifactKind === "tasting_ticket" && (
               <div
                 style={{ backgroundColor: payload.palette.surfacePaper, color: payload.palette.ink }}
                 className="w-full overflow-hidden rounded-2xl p-3 shadow-2xl"
@@ -239,7 +242,7 @@ export function StoryStudioModal({
               </div>
             )}
 
-            {templateId === "cafe_receipt" && (
+            {artifactKind === "cafe_receipt" && (
               <div
                 style={{ backgroundColor: payload.palette.surfacePaper, color: payload.palette.ink }}
                 className="w-full rounded-sm p-3 shadow-2xl"
@@ -277,7 +280,7 @@ export function StoryStudioModal({
               </div>
             )}
 
-            {templateId === "bloomy_blend" && (
+            {artifactKind === "bloomy_blend" && (
               <div
                 style={{ backgroundColor: payload.palette.surfacePaper, color: payload.palette.ink }}
                 className="flex w-full flex-col items-center rounded-3xl p-4 text-center shadow-2xl"
@@ -308,13 +311,13 @@ export function StoryStudioModal({
               </div>
             )}
 
-            {templateId === "monthly_wrapped" && (
+            {artifactKind === "monthly_wrapped" && (
               <div
                 style={{ backgroundColor: payload.palette.surfacePaper, color: payload.palette.ink }}
                 className="w-full space-y-2 rounded-3xl p-3.5 text-right shadow-2xl"
               >
                 <p style={{ color: payload.palette.accentRed }} className="text-[9px] font-black">
-                  قهوه‌نامه ماهانه بلومی · آذر ۱۴۰۵
+                  قهوه‌نامه ماهانه بلومی · {payload.dateLabelFa}
                 </p>
                 <p className="text-base font-black leading-snug">{payload.identityHeadlineFa}</p>
                 <img
@@ -323,7 +326,7 @@ export function StoryStudioModal({
                   className="h-28 w-full rounded-xl object-cover"
                 />
                 <p className="text-2xl font-black">
-                  {toPersianDigits(payload.monthlyCupCount ?? 18)} فنجان
+                  {toPersianDigits(payload.monthlyCupCount ?? 0)} فنجان
                 </p>
                 <p className="text-[10px] opacity-70">دانه محبوب: {payload.coffeeNameFa}</p>
                 <div className="flex justify-end pt-1">
@@ -334,21 +337,21 @@ export function StoryStudioModal({
           </div>
         </div>
 
-        {/* Template carousel selector */}
+        {/* Artifact carousel selector */}
         <div className="flex gap-1.5 overflow-x-auto pb-2">
-          {TEMPLATE_OPTIONS.map((tpl) => (
+          {ARTIFACT_OPTIONS.map((art) => (
             <button
-              key={tpl.id}
+              key={art.id}
               type="button"
-              onClick={() => setTemplateId(tpl.id)}
+              onClick={() => setArtifactKind(art.id)}
               className={`shrink-0 rounded-xl px-3 py-2 text-right transition ${
-                templateId === tpl.id
+                artifactKind === art.id
                   ? "bg-red text-paper"
                   : "bg-charcoal-tone text-paper/75 hover:text-paper"
               }`}
             >
-              <p className="text-xs font-black">{tpl.labelFa}</p>
-              <p className="text-[9px] opacity-75">{tpl.tagFa}</p>
+              <p className="text-xs font-black">{art.labelFa}</p>
+              <p className="text-[9px] opacity-75">{art.tagFa}</p>
             </button>
           ))}
         </div>
@@ -380,7 +383,7 @@ export function StoryStudioModal({
             </select>
           </div>
 
-          {templateId === "bloomy_blend" && (
+          {artifactKind === "bloomy_blend" && (
             <input
               type="text"
               value={partnerName}
@@ -440,7 +443,7 @@ export function StoryStudioModal({
             className="flex items-center justify-center gap-1.5 rounded-2xl bg-paper py-3.5 text-xs font-black text-ink transition active:scale-95 disabled:opacity-60"
           >
             {exportedDone ? <Check className="h-4 w-4 text-red" /> : <Download className="h-4 w-4" />}
-            <span>{exportedDone ? "ذخیره شد!" : "دانلود PNG 1080×1920"}</span>
+            <span>{exportedDone ? "ذخیره شد!" : "دانلود PNG ۱۰۸۰×۱۹۲۰"}</span>
           </button>
           <button
             type="button"

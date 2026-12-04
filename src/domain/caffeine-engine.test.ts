@@ -64,6 +64,6 @@ describe("CaffeineEngine", () => {
     expect(curve.bedtimeResidualMg).toBe(90);
     expect(curve.sleepSafeNow).toBe(false);
     expect(curve.safeAdditionalCupMg).toBe(0);
-    expect(curve.points.length).toBe(13);
+    expect(curve.points.length).toBe(25);
   });
 });

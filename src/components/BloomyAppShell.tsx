@@ -71,10 +71,15 @@ export function BloomyAppShell({
     }
   }
 
-  async function handleLogDrink(drinkKind: DrinkKind, coffeeLotId?: string) {
+  async function handleLogDrink(input: {
+    drinkKind: DrinkKind;
+    coffeeLotId?: string;
+    cafeId?: string;
+    consumedAtIso?: string;
+  }) {
     const updated = await apiRequest<BloomyBootstrapSnapshot>("/api/drinks", {
       method: "POST",
-      body: JSON.stringify({ drinkKind, coffeeLotId }),
+      body: JSON.stringify(input),
     });
     if (updated) {
       setSnapshot(updated);
@@ -175,6 +180,17 @@ export function BloomyAppShell({
     if (updated) {
       setSnapshot(updated);
       showToast("رسپی دم‌آوری جدید ذخیره شد.");
+    }
+  }
+
+  async function handleUpdateRecipe(recipeId: string, input: NewBrewRecipeInput) {
+    const updated = await apiRequest<BloomyBootstrapSnapshot>("/api/recipes", {
+      method: "PATCH",
+      body: JSON.stringify({ recipeId, ...input }),
+    });
+    if (updated) {
+      setSnapshot(updated);
+      showToast("رسپی دم‌آوری ویرایش شد.");
     }
   }
 
@@ -287,6 +303,7 @@ export function BloomyAppShell({
                 onToggleStamp={handleToggleStamp}
                 onSubmitReview={handleSubmitReview}
                 onSaveRecipe={handleSaveRecipe}
+                onUpdateRecipe={handleUpdateRecipe}
                 onOpenStoryWithCoffee={(id) => {
                   setStoryCoffeeId(id);
                   setStoryOpen(true);

@@ -5,6 +5,7 @@ import {
   Check,
   Copy,
   Pause,
+  Pencil,
   Play,
   Plus,
   RotateCcw,
@@ -13,6 +14,7 @@ import {
   ThumbsDown,
   ThumbsUp,
   Timer,
+  Trash2,
 } from "lucide-react";
 import {
   computeBrewMetrics,
@@ -27,7 +29,7 @@ import {
   formatToman,
   toPersianDigits,
 } from "@/domain/persian";
-import type { BrewMethod, BrewRecipe, FlavorFamily, RoastLevel } from "@/domain/types";
+import type { BrewMethod, BrewPourStep, BrewRecipe, FlavorFamily, RoastLevel } from "@/domain/types";
 import type { BloomyBootstrapSnapshot } from "@/service/bloomy-service";
 
 export function CoffeeCatalogView({
@@ -37,6 +39,7 @@ export function CoffeeCatalogView({
   onToggleStamp,
   onSubmitReview,
   onSaveRecipe,
+  onUpdateRecipe,
   onOpenStoryWithCoffee,
 }: {
   readonly snapshot: BloomyBootstrapSnapshot;
@@ -50,11 +53,13 @@ export function CoffeeCatalogView({
     noteFa?: string,
   ) => Promise<void>;
   readonly onSaveRecipe: (input: NewBrewRecipeInput) => Promise<void>;
+  readonly onUpdateRecipe: (recipeId: string, input: NewBrewRecipeInput) => Promise<void>;
   readonly onOpenStoryWithCoffee: (coffeeLotId: string) => void;
 }) {
   const [subTab, setSubTab] = useState<"lots" | "recipes">(initialSubTab);
   const [query, setQuery] = useState("");
   const [roastFilter, setRoastFilter] = useState<RoastLevel | "all">("all");
+  const [methodFilter, setMethodFilter] = useState<BrewMethod | "all">("all");
   const [flavorFilter, setFlavorFilter] = useState<FlavorFamily | "all">("all");
 
   // Brew timer state
@@ -65,14 +70,19 @@ export function CoffeeCatalogView({
   const [timerRunning, setTimerRunning] = useState(false);
   const [copiedId, setCopiedId] = useState<string | null>(null);
   const [showNewForm, setShowNewForm] = useState(false);
+  const [editingRecipeId, setEditingRecipeId] = useState<string | null>(null);
 
-  // New recipe form
+  // Recipe form + custom pour schedule steps
   const [newTitle, setNewTitle] = useState("");
   const [newMethod, setNewMethod] = useState<BrewMethod>("v60");
   const [newDose, setNewDose] = useState(15);
   const [newWater, setNewWater] = useState(250);
   const [newGrind, setNewGrind] = useState("متوسط رو به ریز (۲۲ کلیک)");
   const [newTemp, setNewTemp] = useState(93);
+  const [newSteps, setNewSteps] = useState<BrewPourStep[]>([
+    { startSecond: 0, endSecond: 40, waterGrams: 45, labelFa: "بلومینگ و خیساندن" },
+    { startSecond: 40, endSecond: 140, waterGrams: 205, labelFa: "ریزش یکنواخت اصلی" },
+  ]);
 
   const activeRecipe: BrewRecipe | undefined =
     snapshot.brewRecipes.find((r) => r.id === activeRecipeId) ?? snapshot.brewRecipes[0];
@@ -99,6 +109,7 @@ export function CoffeeCatalogView({
 
   const filteredLots = snapshot.coffeeLots.filter((lot) => {
     if (roastFilter !== "all" && lot.roastLevel !== roastFilter) return false;
+    if (methodFilter !== "all" && !lot.recommendedMethods.includes(methodFilter)) return false;
     if (flavorFilter !== "all" && !lot.flavorFamilies.includes(flavorFilter)) return false;
     if (query.trim()) {
       const q = query.trim();
@@ -116,24 +127,45 @@ export function CoffeeCatalogView({
     setTimeout(() => setCopiedId(null), 1800);
   }
 
-  async function handleCreateRecipe(e: React.FormEvent) {
+  function startEditRecipe(recipe: BrewRecipe) {
+    setEditingRecipeId(recipe.id);
+    setNewTitle(recipe.titleFa);
+    setNewMethod(recipe.brewMethod);
+    setNewDose(recipe.doseGrams);
+    setNewWater(recipe.waterGrams);
+    setNewGrind(recipe.grindSizeFa);
+    setNewTemp(recipe.waterTempCelsius);
+    setNewSteps([...recipe.steps]);
+    setShowNewForm(true);
+  }
+
+  function addPourStep() {
+    const lastEnd = newSteps[newSteps.length - 1]?.endSecond ?? 0;
+    setNewSteps((prev) => [
+      ...prev,
+      { startSecond: lastEnd, endSecond: lastEnd + 40, waterGrams: 60, labelFa: "مرحله ریزش" },
+    ]);
+  }
+
+  async function handleCreateOrUpdateRecipe(e: React.FormEvent) {
     e.preventDefault();
     if (!newTitle.trim()) return;
-    const bloomWater = Math.round(newDose * 3);
-    const remaining = Math.max(20, newWater - bloomWater);
-    await onSaveRecipe({
+    const payload: NewBrewRecipeInput = {
       titleFa: newTitle.trim(),
       brewMethod: newMethod,
       doseGrams: newDose,
       waterGrams: newWater,
       grindSizeFa: newGrind,
       waterTempCelsius: newTemp,
-      steps: [
-        { startSecond: 0, endSecond: 40, waterGrams: bloomWater, labelFa: "بلومینگ و خیساندن" },
-        { startSecond: 40, endSecond: 140, waterGrams: remaining, labelFa: "ریزش یکنواخت اصلی" },
-      ],
-    });
+      steps: newSteps,
+    };
+    if (editingRecipeId) {
+      await onUpdateRecipe(editingRecipeId, payload);
+    } else {
+      await onSaveRecipe(payload);
+    }
     setNewTitle("");
+    setEditingRecipeId(null);
     setShowNewForm(false);
   }
 
@@ -180,7 +212,7 @@ export function CoffeeCatalogView({
           </div>
 
           <div className="flex gap-1.5 overflow-x-auto pb-1">
-            {(["all", "light", "medium_light", "medium"] as const).map((r) => (
+            {(["all", "light", "medium_light", "medium", "medium_dark"] as const).map((r) => (
               <button
                 key={r}
                 type="button"
@@ -192,6 +224,23 @@ export function CoffeeCatalogView({
                 {r === "all" ? "همه رُست‌ها" : ROAST_LEVEL_LABELS_FA[r]}
               </button>
             ))}
+          </div>
+
+          <div className="flex gap-1.5 overflow-x-auto pb-1">
+            {(["all", "v60", "espresso", "aeropress", "chemex", "french_press", "moka_pot", "cold_brew"] as const).map(
+              (m) => (
+                <button
+                  key={m}
+                  type="button"
+                  onClick={() => setMethodFilter(m)}
+                  className={`shrink-0 rounded-full px-3 py-1.5 text-[11px] font-bold ${
+                    methodFilter === m ? "bg-charcoal text-paper" : "bg-paper-tone text-ink-muted"
+                  }`}
+                >
+                  {m === "all" ? "همه روش‌ها" : BREW_METHOD_LABELS_FA[m]}
+                </button>
+              ),
+            )}
           </div>
 
           <div className="flex gap-1.5 overflow-x-auto pb-1">
@@ -345,10 +394,12 @@ export function CoffeeCatalogView({
 
           {showNewForm && (
             <form
-              onSubmit={handleCreateRecipe}
+              onSubmit={handleCreateOrUpdateRecipe}
               className="space-y-3 rounded-[24px] bg-paper-tone p-4"
             >
-              <p className="text-xs font-black text-red">ثبت رسپی دم‌آوری شخصی</p>
+              <p className="text-xs font-black text-red">
+                {editingRecipeId ? "ویرایش رسپی دم‌آوری" : "ثبت رسپی دم‌آوری شخصی"}
+              </p>
               <input
                 type="text"
                 required
@@ -412,11 +463,93 @@ export function CoffeeCatalogView({
                   className="rounded-xl bg-paper px-3 py-2 text-xs font-bold text-ink"
                 />
               </div>
+
+              {/* Editable Pour Schedule Steps */}
+              <div className="space-y-2 rounded-xl bg-paper p-3">
+                <div className="flex items-center justify-between">
+                  <span className="text-[11px] font-black text-ink">مراحل ریزش آب (ثانیه / گرم)</span>
+                  <button
+                    type="button"
+                    onClick={addPourStep}
+                    className="rounded-lg bg-paper-tone px-2 py-1 text-[10px] font-bold text-red"
+                  >
+                    + مرحله
+                  </button>
+                </div>
+                {newSteps.map((st, idx) => (
+                  <div key={idx} className="grid grid-cols-12 items-center gap-1 text-[10px]">
+                    <input
+                      type="text"
+                      value={st.labelFa}
+                      onChange={(e) =>
+                        setNewSteps((prev) =>
+                          prev.map((s, i) => (i === idx ? { ...s, labelFa: e.target.value } : s)),
+                        )
+                      }
+                      className="col-span-5 rounded-lg bg-paper-tone px-2 py-1.5 font-bold text-ink"
+                    />
+                    <input
+                      type="number"
+                      min={0}
+                      value={st.startSecond}
+                      onChange={(e) =>
+                        setNewSteps((prev) =>
+                          prev.map((s, i) =>
+                            i === idx ? { ...s, startSecond: Number(e.target.value) } : s,
+                          ),
+                        )
+                      }
+                      aria-label="شروع ثانیه"
+                      className="col-span-2 rounded-lg bg-paper-tone px-1 py-1.5 text-center font-bold text-ink"
+                    />
+                    <input
+                      type="number"
+                      min={1}
+                      value={st.endSecond}
+                      onChange={(e) =>
+                        setNewSteps((prev) =>
+                          prev.map((s, i) =>
+                            i === idx ? { ...s, endSecond: Number(e.target.value) } : s,
+                          ),
+                        )
+                      }
+                      aria-label="پایان ثانیه"
+                      className="col-span-2 rounded-lg bg-paper-tone px-1 py-1.5 text-center font-bold text-ink"
+                    />
+                    <input
+                      type="number"
+                      min={0}
+                      value={st.waterGrams}
+                      onChange={(e) =>
+                        setNewSteps((prev) =>
+                          prev.map((s, i) =>
+                            i === idx ? { ...s, waterGrams: Number(e.target.value) } : s,
+                          ),
+                        )
+                      }
+                      aria-label="وزن آب"
+                      className="col-span-2 rounded-lg bg-paper-tone px-1 py-1.5 text-center font-bold text-ink"
+                    />
+                    <button
+                      type="button"
+                      disabled={newSteps.length <= 1}
+                      onClick={() =>
+                        setNewSteps((prev) => prev.filter((_, i) => i !== idx))
+                      }
+                      aria-label="حذف مرحله"
+                      className="col-span-1 flex justify-center text-ink-muted hover:text-red disabled:opacity-30"
+                    >
+                      <Trash2 className="h-3.5 w-3.5" />
+                    </button>
+                  </div>
+                ))}
+              </div>
+
               <button
                 type="submit"
                 className="w-full rounded-xl bg-ink py-3 text-xs font-black text-paper"
               >
-                ذخیره رسپی در دفترچه
+                {editingRecipeId ? "ثبت تغییرات رسپی" : "ذخیره رسپی در دفترچه"}
               </button>
             </form>
           )}
@@ -432,23 +565,35 @@ export function CoffeeCatalogView({
                   <h2 className="mt-2 text-xl font-black">{activeRecipe.titleFa}</h2>
                   <p className="mt-1 text-xs text-paper/65">آسیاب: {activeRecipe.grindSizeFa}</p>
                 </div>
-                <button
-                  type="button"
-                  onClick={() => handleCopyRecipe(activeRecipe)}
-                  className="flex items-center gap-1 rounded-xl bg-charcoal-tone px-3 py-2 text-xs font-bold text-paper"
-                >
-                  {copiedId === activeRecipe.id ? (
-                    <>
-                      <Check className="h-3.5 w-3.5 text-red" />
-                      <span>کپی شد</span>
-                    </>
-                  ) : (
-                    <>
-                      <Copy className="h-3.5 w-3.5" />
-                      <span>اشتراک</span>
-                    </>
+                <div className="flex gap-1.5">
+                  {activeRecipe.tasterId === snapshot.taster.id && (
+                    <button
+                      type="button"
+                      onClick={() => startEditRecipe(activeRecipe)}
+                      aria-label="ویرایش رسپی"
+                      className="flex items-center gap-1 rounded-xl bg-charcoal-tone px-2.5 py-2 text-xs font-bold text-paper"
+                    >
+                      <Pencil className="h-3.5 w-3.5" />
+                    </button>
                   )}
-                </button>
+                  <button
+                    type="button"
+                    onClick={() => handleCopyRecipe(activeRecipe)}
+                    className="flex items-center gap-1 rounded-xl bg-charcoal-tone px-3 py-2 text-xs font-bold text-paper"
+                  >
+                    {copiedId === activeRecipe.id ? (
+                      <>
+                        <Check className="h-3.5 w-3.5 text-red" />
+                        <span>کپی شد</span>
+                      </>
+                    ) : (
+                      <>
+                        <Copy className="h-3.5 w-3.5" />
+                        <span>اشتراک</span>
+                      </>
+                    )}
+                  </button>
+                </div>
               </div>
 
               <div className="grid grid-cols-4 gap-2 text-center">

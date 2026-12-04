@@ -139,8 +139,13 @@ export class MemoryBloomyStore implements BloomyStore {
       .sort((a, b) => Date.parse(b.createdAtIso) - Date.parse(a.createdAtIso));
   }
 
-  insertBrewRecipe(recipe: BrewRecipe): void {
-    this.brewRecipes.push(recipe);
+  saveBrewRecipe(recipe: BrewRecipe): void {
+    const idx = this.brewRecipes.findIndex((r) => r.id === recipe.id);
+    if (idx === -1) {
+      this.brewRecipes.push(recipe);
+    } else {
+      this.brewRecipes[idx] = recipe;
+    }
   }
 
   listRoastProfileProposals(tasterId: string): readonly RoastProfileProposal[] {

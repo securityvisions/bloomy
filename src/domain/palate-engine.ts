@@ -5,6 +5,7 @@ import type {
   CoffeeLot,
   FlavorFamily,
   PalateProfile,
+  PalateScale,
   Roastery,
   TasteMatch,
   TasteQuizAnswers,
@@ -58,15 +59,12 @@ function classifyArchetype(answers: TasteQuizAnswers): {
 export function buildPalateProfile(answers: TasteQuizAnswers, now: Date): PalateProfile {
   const families: readonly FlavorFamily[] =
     answers.preferredFlavorFamilies.length > 0 ? answers.preferredFlavorFamilies : ["caramel"];
-  const sweetness = clamp(
-    answers.milkHabit === "milk_forward"
+  const sweetness: PalateScale =
+    answers.milkHabit === "milk_forward" ||
+    families.includes("caramel") ||
+    families.includes("berry")
       ? 5
-      : families.includes("caramel") || families.includes("berry")
-        ? 5
-        : 4,
-    1,
-    5,
-  );
+      : 4;
   const archetype = classifyArchetype(answers);
 
   return {
@@ -83,15 +81,15 @@ export function buildPalateProfile(answers: TasteQuizAnswers, now: Date): Palate
   };
 }
 
-function axisAffinity(preferred: number, actual: number): number {
+export function axisAffinity(preferred: number, actual: number): number {
   const diff = Math.abs(preferred - actual);
   return Math.max(0, 1 - diff / 4);
 }
 
-function flavorOverlap(
+export function flavorOverlap(
   preferred: readonly FlavorFamily[],
   actual: readonly FlavorFamily[],
-): { score: number; matched: readonly FlavorFamily[] } {
+): { readonly score: number; readonly matched: readonly FlavorFamily[] } {
   const matched = preferred.filter((family) => actual.includes(family));
   const denom = Math.max(1, Math.min(preferred.length, actual.length));
   return {

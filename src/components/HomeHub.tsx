@@ -26,6 +26,7 @@ import type {
   BrewMethod,
   DrinkKind,
   FlavorFamily,
+  PalateScale,
   TasteQuizAnswers,
 } from "@/domain/types";
 import type { BloomyBootstrapSnapshot } from "@/service/bloomy-service";
@@ -79,7 +80,12 @@ export function HomeHub({
   readonly snapshot: BloomyBootstrapSnapshot;
   readonly initialSection?: HomeSection;
   readonly onSubmitQuiz: (answers: TasteQuizAnswers) => Promise<void>;
-  readonly onLogDrink: (drinkKind: DrinkKind, coffeeLotId?: string) => Promise<void>;
+  readonly onLogDrink: (input: {
+    drinkKind: DrinkKind;
+    coffeeLotId?: string;
+    cafeId?: string;
+    consumedAtIso?: string;
+  }) => Promise<void>;
   readonly onDeleteDrink: (logId: string) => Promise<void>;
   readonly onUpdateCaffeineSettings: (patch: {
     caffeineHalfLifeHours?: number;
@@ -99,15 +105,18 @@ export function HomeHub({
   const [brewMethod, setBrewMethod] = useState<BrewMethod>(
     snapshot.taster.palateProfile?.preferredBrewMethod ?? "v60",
   );
-  const [acidity, setAcidity] = useState<1 | 2 | 3 | 4 | 5>(
-    (snapshot.taster.palateProfile?.acidity as 1 | 2 | 3 | 4 | 5 | undefined) ?? 4,
+  const [acidity, setAcidity] = useState<PalateScale>(
+    snapshot.taster.palateProfile?.acidity ?? 4,
   );
-  const [body, setBody] = useState<1 | 2 | 3 | 4 | 5>(
-    (snapshot.taster.palateProfile?.body as 1 | 2 | 3 | 4 | 5 | undefined) ?? 2,
+  const [body, setBody] = useState<PalateScale>(
+    snapshot.taster.palateProfile?.body ?? 2,
   );
-  const [roast, setRoast] = useState<1 | 2 | 3 | 4 | 5>(
-    (snapshot.taster.palateProfile?.roastIntensity as 1 | 2 | 3 | 4 | 5 | undefined) ?? 2,
+  const [roast, setRoast] = useState<PalateScale>(
+    snapshot.taster.palateProfile?.roastIntensity ?? 2,
   );
+  const [logCoffeeId, setLogCoffeeId] = useState<string>("");
+  const [logCafeId, setLogCafeId] = useState<string>("");
+  const [logHoursAgo, setLogHoursAgo] = useState<number>(0);
   const [flavors, setFlavors] = useState<FlavorFamily[]>(
     snapshot.taster.palateProfile?.flavorFamilies
       ? [...snapshot.taster.palateProfile.flavorFamilies]
@@ -173,15 +182,37 @@ export function HomeHub({
       ? `M ${padX},${padY + plotH} L ${polylinePts.replace(/ /g, " L ")} L ${padX + plotW},${padY + plotH} Z`
       : "";
 
-  // Group drinks by day of month for calendar
+  // Group current-month drinks by day of month for calendar
+  const nowDate = new Date();
+  const currentYear = nowDate.getUTCFullYear();
+  const currentMonth = nowDate.getUTCMonth();
+  const persianMonthTitle = (() => {
+    try {
+      return new Intl.DateTimeFormat("fa-IR-u-ca-persian", {
+        month: "long",
+        year: "numeric",
+      }).format(nowDate);
+    } catch {
+      return "ماه جاری";
+    }
+  })();
+
   const dayCounts = new Map<number, DrinkKind>();
+  let currentMonthLogCount = 0;
   for (const log of snapshot.drinkLogs) {
-    const day = new Date(log.consumedAtIso).getUTCDate();
+    const d = new Date(log.consumedAtIso);
+    if (d.getUTCFullYear() !== currentYear || d.getUTCMonth() !== currentMonth) continue;
+    currentMonthLogCount += 1;
+    const day = d.getUTCDate();
     if (!dayCounts.has(day)) {
       dayCounts.set(day, log.drinkKind);
     }
   }
-  const todayDay = new Date().getUTCDate();
+  const todayDay = nowDate.getUTCDate();
+
+  function buildConsumedAtIso(hoursAgo: number): string {
+    return new Date(Date.now() - hoursAgo * 3_600_000).toISOString();
+  }
 
   return (
     <div className="space-y-5 pb-28">
@@ -330,7 +361,9 @@ export function HomeHub({
                 <div className="flex gap-2">
                   <button
                     type="button"
-                    onClick={() => onLogDrink("v60", topMatch.coffeeLot.id)}
+                    onClick={() =>
+                      onLogDrink({ drinkKind: "v60", coffeeLotId: topMatch.coffeeLot.id })
+                    }
                     className="rounded-xl bg-paper px-3.5 py-2 text-xs font-extrabold text-ink transition active:scale-95"
                   >
                     ثبت فنجان
@@ -642,17 +675,64 @@ export function HomeHub({
             </div>
           </div>
 
-          {/* Quick Drink Logger */}
-          <div className="rounded-2xl bg-paper-tone p-4">
-            <p className="text-xs font-extrabold text-ink">ثبت سریع نوشیدنی الان</p>
-            <div className="mt-3 grid grid-cols-3 gap-2">
+          {/* Quick Drink Logger with optional CoffeeLot, Cafe, and time consumed */}
+          <div className="space-y-3 rounded-2xl bg-paper-tone p-4">
+            <p className="text-xs font-extrabold text-ink">ثبت نوشیدنی در نمودار کافئین</p>
+            <div className="grid grid-cols-3 gap-2 text-[11px]">
+              <select
+                value={logHoursAgo}
+                onChange={(e) => setLogHoursAgo(Number(e.target.value))}
+                aria-label="زمان مصرف"
+                className="rounded-xl bg-paper px-2 py-2 font-bold text-ink"
+              >
+                <option value={0}>هم‌اکنون</option>
+                <option value={1}>{toPersianDigits(1)} ساعت پیش</option>
+                <option value={2}>{toPersianDigits(2)} ساعت پیش</option>
+                <option value={4}>{toPersianDigits(4)} ساعت پیش</option>
+                <option value={6}>{toPersianDigits(6)} ساعت پیش</option>
+              </select>
+              <select
+                value={logCoffeeId}
+                onChange={(e) => setLogCoffeeId(e.target.value)}
+                aria-label="دانه اختیاری"
+                className="rounded-xl bg-paper px-2 py-2 font-bold text-ink"
+              >
+                <option value="">دانه (اختیاری)</option>
+                {snapshot.coffeeLots.map((lot) => (
+                  <option key={lot.id} value={lot.id}>
+                    {lot.nameFa}
+                  </option>
+                ))}
+              </select>
+              <select
+                value={logCafeId}
+                onChange={(e) => setLogCafeId(e.target.value)}
+                aria-label="کافه اختیاری"
+                className="rounded-xl bg-paper px-2 py-2 font-bold text-ink"
+              >
+                <option value="">کافه (اختیاری)</option>
+                {snapshot.cafes.map((cafe) => (
+                  <option key={cafe.id} value={cafe.id}>
+                    {cafe.nameFa}
+                  </option>
+                ))}
+              </select>
+            </div>
+            <div className="grid grid-cols-3 gap-2">
               {DRINK_KINDS.map((kind) => {
                 const info = DRINK_CATALOG[kind];
                 return (
                   <button
                     key={kind}
                     type="button"
-                    onClick={() => onLogDrink(kind)}
+                    onClick={() =>
+                      onLogDrink({
+                        drinkKind: kind,
+                        coffeeLotId: logCoffeeId || undefined,
+                        cafeId: logCafeId || undefined,
+                        consumedAtIso: buildConsumedAtIso(logHoursAgo),
+                      })
+                    }
                     className="flex flex-col items-center gap-1.5 rounded-2xl bg-paper p-3 text-center transition hover:bg-paper-deep active:scale-95"
                   >
                     <img src={info.imageUrl} alt={info.labelFa} className="h-10 w-10 object-contain" />
@@ -666,7 +746,7 @@ export function HomeHub({
             </div>
           </div>
 
-          {/* Personal half-life & bedtime sliders */}
+          {/* Personal half-life & bedtime controls */}
           <div className="space-y-3 rounded-2xl bg-paper-tone p-4">
             <p className="text-xs font-extrabold text-ink">تنظیم نیمه‌عمر بدن و ساعت خواب</p>
             <div className="grid grid-cols-2 gap-3">
@@ -693,20 +773,23 @@ export function HomeHub({
                 <div className="flex justify-between text-[11px] font-bold">
                   <span>ساعت خواب</span>
                   <span className="text-red">
-                    {toPersianDigits(snapshot.taster.bedtimeHour)}:۰۰
+                    {toPersianDigits(String(snapshot.taster.bedtimeHour).padStart(2, "0"))}:۰۰
                   </span>
                 </div>
-                <input
-                  type="range"
-                  min={20}
-                  max={23}
-                  step={1}
-                  value={Math.min(23, Math.max(20, snapshot.taster.bedtimeHour))}
+                <select
+                  value={snapshot.taster.bedtimeHour}
                   onChange={(e) =>
                     onUpdateCaffeineSettings({ bedtimeHour: Number(e.target.value) })
                   }
-                  className="mt-2 w-full accent-red"
-                />
+                  aria-label="ساعت خواب"
+                  className="mt-2 w-full rounded-lg bg-paper-tone px-2 py-1 text-xs font-bold text-ink"
+                >
+                  {[20, 21, 22, 23, 0, 1, 2, 3].map((h) => (
+                    <option key={h} value={h}>
+                      ساعت {toPersianDigits(String(h).padStart(2, "0"))}:۰۰
+                    </option>
+                  ))}
+                </select>
               </div>
             </div>
           </div>
@@ -719,14 +802,14 @@ export function HomeHub({
           <div className="rounded-[28px] bg-paper-tone p-5">
             <div className="flex items-center justify-between">
               <div>
-                <p className="text-xs font-bold text-red">تقویم فنجان‌های آذر ۱۴۰۵</p>
+                <p className="text-xs font-bold text-red">تقویم فنجان‌های {persianMonthTitle}</p>
                 <h2 className="text-lg font-black text-ink">
-                  {toPersianDigits(snapshot.drinkLogs.length)} فنجان ثبت‌شده
+                  {toPersianDigits(currentMonthLogCount)} فنجان ثبت‌شده
                 </h2>
               </div>
               <div className="flex items-center gap-1.5 rounded-full bg-paper px-3 py-1.5 text-xs font-extrabold text-ink">
                 <Flame className="h-4 w-4 text-red" />
-                <span>{toPersianDigits(Math.max(1, dayCounts.size))} روز فعال</span>
+                <span>{toPersianDigits(dayCounts.size)} روز فعال</span>
               </div>
             </div>
 
@@ -768,7 +851,7 @@ export function HomeHub({
               <h3 className="text-sm font-black text-ink">تاریخچه نوشیدنی‌ها</h3>
               <button
                 type="button"
-                onClick={() => onLogDrink("v60")}
+                onClick={() => onLogDrink({ drinkKind: "v60" })}
                 className="flex items-center gap-1 rounded-full bg-red px-3 py-1 text-xs font-bold text-paper"
               >
                 <Plus className="h-3.5 w-3.5" />

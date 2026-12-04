@@ -1,16 +1,21 @@
-import { NextResponse } from "next/server";
 import { b2bActionSchema } from "@/server/api-schemas";
 import { getBloomyService } from "@/server/runtime";
-import { jsonErrorResponse, jsonWithSession, resolveTasterSession } from "@/server/session";
+import {
+  jsonErrorResponse,
+  jsonWithSession,
+  parseValidatedBody,
+  resolveTasterSession,
+} from "@/server/session";
 
 export async function POST(request: Request) {
   try {
     const session = await resolveTasterSession();
-    const body = await request.json();
-    const parsed = b2bActionSchema.safeParse(body);
-    if (!parsed.success) {
-      return NextResponse.json({ error: "اطلاعات حالت پیشرفته معتبر نیست." }, { status: 400 });
-    }
+    const parsed = await parseValidatedBody(
+      request,
+      b2bActionSchema,
+      "اطلاعات حالت پیشرفته معتبر نیست.",
+    );
+    if (!parsed.ok) return parsed.response;
 
     const service = getBloomyService();
     if (parsed.data.action === "roast_proposal") {

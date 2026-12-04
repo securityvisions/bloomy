@@ -39,13 +39,21 @@ export function CafeDirectoryView({
 }) {
   const [subTab, setSubTab] = useState<"directory" | "loyalty">("directory");
   const [cityFilter, setCityFilter] = useState<string>("همه");
+  const [methodFilter, setMethodFilter] = useState<string>("all");
+  const [vibeQuery, setVibeQuery] = useState<string>("");
   const [reviewDrafts, setReviewDrafts] = useState<Record<string, string>>({});
   const [codeInputs, setCodeInputs] = useState<Record<string, string>>({});
 
   const cities = ["همه", ...new Set(snapshot.cafes.map((c) => c.cityFa))];
-  const filteredCafes = snapshot.cafes.filter(
-    (c) => cityFilter === "همه" || c.cityFa === cityFilter,
-  );
+  const filteredCafes = snapshot.cafes.filter((c) => {
+    if (cityFilter !== "همه" && c.cityFa !== cityFilter) return false;
+    if (methodFilter !== "all" && !c.brewMethods.includes(methodFilter as never)) return false;
+    if (vibeQuery.trim()) {
+      const hay = `${c.nameFa} ${c.neighborhoodFa} ${c.vibeTagFa} ${c.signatureDrinkFa}`;
+      if (!hay.includes(vibeQuery.trim())) return false;
+    }
+    return true;
+  });
   const isStamped = (id: string) =>
     snapshot.stamps.some((s) => s.targetKind === "cafe" && s.targetId === id);
 
@@ -79,19 +87,42 @@ export function CafeDirectoryView({
 
       {subTab === "directory" && (
         <div className="space-y-4">
-          <div className="flex gap-1.5 overflow-x-auto pb-1">
-            {cities.map((city) => (
-              <button
-                key={city}
-                type="button"
-                onClick={() => setCityFilter(city)}
-                className={`shrink-0 rounded-full px-3.5 py-1.5 text-xs font-bold ${
-                  cityFilter === city ? "bg-ink text-paper" : "bg-paper-tone text-ink-muted"
-                }`}
-              >
-                {city}
-              </button>
-            ))}
+          <div className="space-y-2">
+            <input
+              type="text"
+              value={vibeQuery}
+              onChange={(e) => setVibeQuery(e.target.value)}
+              placeholder="جستجو بر اساس محله، فضا یا نوشیدنی ویژه..."
+              className="w-full rounded-2xl bg-paper-tone px-3.5 py-2.5 text-xs font-medium text-ink placeholder:text-ink-faint focus:outline-none"
+            />
+            <div className="flex gap-1.5 overflow-x-auto pb-1">
+              {cities.map((city) => (
+                <button
+                  key={city}
+                  type="button"
+                  onClick={() => setCityFilter(city)}
+                  className={`shrink-0 rounded-full px-3.5 py-1.5 text-xs font-bold ${
+                    cityFilter === city ? "bg-ink text-paper" : "bg-paper-tone text-ink-muted"
+                  }`}
+                >
+                  {city}
+                </button>
+              ))}
+            </div>
+            <div className="flex gap-1.5 overflow-x-auto pb-1">
+              {(["all", "v60", "espresso", "cold_brew", "aeropress"] as const).map((method) => (
+                <button
+                  key={method}
+                  type="button"
+                  onClick={() => setMethodFilter(method)}
+                  className={`shrink-0 rounded-full px-3 py-1 text-[11px] font-bold ${
+                    methodFilter === method ? "bg-red text-paper" : "bg-paper-tone text-ink-muted"
+                  }`}
+                >
+                  {method === "all" ? "همه روش‌ها" : BREW_METHOD_LABELS_FA[method]}
+                </button>
+              ))}
+            </div>
           </div>
 
           <div className="space-y-3.5">
@@ -322,7 +353,7 @@ export function CafeDirectoryView({
                     onChange={(e) =>
                       setCodeInputs((c) => ({ ...c, [card.cafeId]: e.target.value }))
                     }
-                    placeholder={`کد کافه (${card.cafe.loyaltyCode})`}
+                    placeholder="کد روی کانتر کافه را وارد کن"
                     className="min-w-0 flex-1 rounded-xl bg-paper px-3 py-2 text-[11px] font-bold text-ink placeholder:text-ink-faint focus:outline-none"
                   />
                   <button

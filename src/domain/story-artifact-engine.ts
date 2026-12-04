@@ -1,18 +1,73 @@
+import { axisAffinity, flavorOverlap } from "./palate-engine";
 import { BREW_METHOD_LABELS_FA, toPersianDigits } from "./persian";
 import type {
   Cafe,
   CoffeeLot,
+  DrinkLog,
   FlavorFamily,
   PalateProfile,
   Roastery,
+  StoryArtifactKind,
   StoryArtifactPayload,
   StoryDynamicPalette,
-  StoryTemplateId,
 } from "./types";
+
+const BRIGHT_CLUSTER: readonly FlavorFamily[] = ["citrus", "berry", "floral"];
+
+export function formatPersianCalendarDate(date: Date): string {
+  try {
+    return new Intl.DateTimeFormat("fa-IR-u-ca-persian", {
+      day: "numeric",
+      month: "long",
+      year: "numeric",
+    }).format(date);
+  } catch {
+    return `${toPersianDigits(date.getUTCDate())} آذر ۱۴۰۵`;
+  }
+}
+
+export function computeMonthlyDrinkStats(
+  drinkLogs: readonly DrinkLog[],
+  now: Date,
+): { readonly monthlyCupCount: number; readonly consecutiveStreakDays: number } {
+  const year = now.getUTCFullYear();
+  const month = now.getUTCMonth();
+
+  const monthlyLogs = drinkLogs.filter((log) => {
+    const d = new Date(log.consumedAtIso);
+    return !Number.isNaN(d.getTime()) && d.getUTCFullYear() === year && d.getUTCMonth() === month;
+  });
+
+  const dayKeys = new Set(
+    drinkLogs
+      .map((log) => {
+        const d = new Date(log.consumedAtIso);
+        if (Number.isNaN(d.getTime())) return null;
+        return `${d.getUTCFullYear()}-${d.getUTCMonth()}-${d.getUTCDate()}`;
+      })
+      .filter((k): k is string => k !== null),
+  );
+
+  let consecutiveStreakDays = 0;
+  const cursor = new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), now.getUTCDate()));
+  while (dayKeys.has(`${cursor.getUTCFullYear()}-${cursor.getUTCMonth()}-${cursor.getUTCDate()}`)) {
+    consecutiveStreakDays += 1;
+    cursor.setUTCDate(cursor.getUTCDate() - 1);
+  }
+
+  return {
+    monthlyCupCount: monthlyLogs.length,
+    consecutiveStreakDays,
+  };
+}
 
 export function deriveDynamicStoryPalette(
   flavorFamilies: readonly FlavorFamily[],
 ): StoryDynamicPalette {
+  const isColdCitrus =
+    flavorFamilies.includes("citrus") &&
+    !flavorFamilies.includes("chocolate") &&
+    !flavorFamilies.includes("floral");
   const hasFruity =
     flavorFamilies.includes("citrus") ||
     flavorFamilies.includes("berry") ||
@@ -21,6 +76,17 @@ export function deriveDynamicStoryPalette(
     flavorFamilies.includes("chocolate") ||
     flavorFamilies.includes("nutty") ||
     flavorFamilies.includes("caramel");
+
+  if (isColdCitrus) {
+    return {
+      primaryBg: "#151D26",
+      surfacePaper: "#F6F3EC",
+      ink: "#171615",
+      mutedInk: "#6F6962",
+      accentRed: "#E61919",
+      moodLabelFa: "تم مرکباتی و نیلی خنک",
+    };
+  }
 
   if (hasFruity && !hasChocolate) {
     return {
@@ -36,10 +102,10 @@ export function deriveDynamicStoryPalette(
   if (hasChocolate && !hasFruity) {
     return {
       primaryBg: "#1D1612",
-      surfacePaper: "#F2ECE1",
-      ink: "#1A1512",
-      mutedInk: "#76695D",
-      accentRed: "#C84B24",
+      surfacePaper: "#EDE8DD",
+      ink: "#171615",
+      mutedInk: "#6F6962",
+      accentRed: "#E61919",
       moodLabelFa: "تم اسپرسو و کهربایی",
     };
   }
@@ -54,23 +120,19 @@ export function deriveDynamicStoryPalette(
   };
 }
 
-const BRIGHT_CLUSTER: readonly FlavorFamily[] = ["citrus", "berry", "floral"];
-
 export function computeBloomyBlendPercent(
   first: PalateProfile,
   second: PalateProfile,
 ): number {
-  const aciditySim = 1 - Math.abs(first.acidity - second.acidity) / 4;
-  const bodySim = 1 - Math.abs(first.body - second.body) / 4;
-  const roastSim = 1 - Math.abs(first.roastIntensity - second.roastIntensity) / 4;
+  const aciditySim = axisAffinity(first.acidity, second.acidity);
+  const bodySim = axisAffinity(first.body, second.body);
+  const roastSim = axisAffinity(first.roastIntensity, second.roastIntensity);
   const methodSim = first.preferredBrewMethod === second.preferredBrewMethod ? 1 : 0.45;
-  const overlapCount = first.flavorFamilies.filter((f) => second.flavorFamilies.includes(f)).length;
-  const exactFamilySim =
-    overlapCount / Math.max(1, Math.min(first.flavorFamilies.length, second.flavorFamilies.length));
+  const overlap = flavorOverlap(first.flavorFamilies, second.flavorFamilies);
   const firstBright = first.flavorFamilies.some((f) => BRIGHT_CLUSTER.includes(f));
   const secondBright = second.flavorFamilies.some((f) => BRIGHT_CLUSTER.includes(f));
   const clusterBonus = firstBright === secondBright ? 0.25 : 0;
-  const familySim = Math.min(1, exactFamilySim + clusterBonus);
+  const familySim = Math.min(1, overlap.score + clusterBonus);
 
   const weighted =
     familySim * 0.34 + aciditySim * 0.22 + roastSim * 0.2 + bodySim * 0.14 + methodSim * 0.1;
@@ -79,7 +141,7 @@ export function computeBloomyBlendPercent(
 }
 
 export interface BuildStoryInput {
-  readonly templateId: StoryTemplateId;
+  readonly artifactKind: StoryArtifactKind;
   readonly transparentSticker: boolean;
   readonly coffeeLot: CoffeeLot;
   readonly roastery: Roastery;
@@ -100,9 +162,7 @@ export function buildStoryArtifactPayload(input: BuildStoryInput): StoryArtifact
   const identityHeadlineFa =
     input.palateProfile?.archetypeTitleFa ?? "شکارچی طعم‌های روشن";
   const rarityLineFa = `ذائقه نایاب · فقط ${toPersianDigits(input.coffeeLot.rarityPercent)}٪ قهوه‌نوش‌ها این دانه را کشف کرده‌اند`;
-
-  const day = toPersianDigits(input.now.getUTCDate());
-  const dateLabelFa = `${day} آذر ۱۴۰۵`;
+  const dateLabelFa = formatPersianCalendarDate(input.now);
 
   const partnerFallback: PalateProfile = input.blendPartnerProfile ?? {
     preferredBrewMethod: "v60",
@@ -118,12 +178,12 @@ export function buildStoryArtifactPayload(input: BuildStoryInput): StoryArtifact
   };
 
   const blendCompatibilityPercent =
-    input.templateId === "bloomy_blend"
+    input.artifactKind === "bloomy_blend"
       ? computeBloomyBlendPercent(input.palateProfile ?? partnerFallback, partnerFallback)
       : undefined;
 
   return {
-    templateId: input.templateId,
+    artifactKind: input.artifactKind,
     transparentSticker: input.transparentSticker,
     palette,
     coffeeNameFa: input.coffeeLot.nameFa,

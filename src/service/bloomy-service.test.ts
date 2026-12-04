@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { createBloomyService } from "./bloomy-service";
+import { BloomyDomainError, createBloomyService } from "./bloomy-service";
 import { MemoryBloomyStore } from "../storage/memory-store";
 import { SqliteBloomyStore } from "../storage/sqlite-store";
 import type { BloomyStore } from "../storage/store";
@@ -11,11 +11,11 @@ const ADAPTERS: readonly { name: string; create: () => BloomyStore }[] = [
 
 for (const adapter of ADAPTERS) {
   describe(`BloomyService over ${adapter.name}`, () => {
-    it("completes onboarding, TasteQuiz, TasteMatch, StampAlbum, DrinkLog + CaffeineCurve, QuickReview, LoyaltyCard, BrewRecipe, and Advanced B2B workflows", () => {
-      const fixedNow = new Date("2026-12-04T14:00:00.000Z");
+    it("completes onboarding, TasteQuiz, TasteMatch, StampAlbum, DrinkLog + CaffeineCurve, QuickReview, LoyaltyCard cooldown & redemption, BrewRecipe edit, and Advanced B2B gating", () => {
+      let currentNow = new Date("2026-12-04T14:00:00.000Z");
       const service = createBloomyService({
         store: adapter.create(),
-        now: () => fixedNow,
+        now: () => currentNow,
       });
 
       const taster = service.getOrCreateTaster("taster-e2e-1");
@@ -65,14 +65,21 @@ for (const adapter of ADAPTERS) {
       expect(reviewSummary.positiveCount).toBe(1);
       expect(reviewSummary.approvalPercent).toBe(100);
 
-      // 5. LoyaltyCard stamping via Story/Check-in + Milestone Redemption
-      for (let i = 0; i < 3; i++) {
-        service.awardLoyaltyStamp(taster.id, "cafe-laleh-roastbar", "story_share");
-      }
+      // 5. LoyaltyCard cooldown guardrail + milestone redemption across 3 visits
+      service.awardLoyaltyStamp(taster.id, "cafe-laleh-roastbar", "story_share");
+      expect(() =>
+        service.awardLoyaltyStamp(taster.id, "cafe-laleh-roastbar", "story_share"),
+      ).toThrow(BloomyDomainError);
+
+      currentNow = new Date("2026-12-04T17:00:00.000Z");
+      service.awardLoyaltyStamp(taster.id, "cafe-laleh-roastbar", "story_share");
+      currentNow = new Date("2026-12-04T20:00:00.000Z");
+      service.awardLoyaltyStamp(taster.id, "cafe-laleh-roastbar", "story_share");
+
       const redeemed = service.redeemLoyaltyReward(taster.id, "cafe-laleh-roastbar", 3);
       expect(redeemed.milestones.find((m) => m.threshold === 3)?.redeemed).toBe(true);
 
-      // 6. BrewRecipe save
+      // 6. BrewRecipe save + edit
       const savedRecipe = service.saveBrewRecipe(taster.id, {
         titleFa: "رسپی صبحگاهی من",
         brewMethod: "v60",
@@ -86,9 +93,31 @@ for (const adapter of ADAPTERS) {
           { startSecond: 40, endSecond: 140, waterGrams: 210, labelFa: "ریزش نهایی" },
         ],
       });
-      expect(savedRecipe.titleFa).toBe("رسپی صبحگاهی من");
+      const editedRecipe = service.updateBrewRecipe(taster.id, savedRecipe.id, {
+        titleFa: "رسپی صبحگاهی ویرایش‌شده",
+        brewMethod: "v60",
+        doseGrams: 15,
+        waterGrams: 250,
+        grindSizeFa: "۲۲ کلیک",
+        waterTempCelsius: 92,
+        steps: [
+          { startSecond: 0, endSecond: 45, waterGrams: 45, labelFa: "بلوم" },
+          { startSecond: 45, endSecond: 150, waterGrams: 205, labelFa: "ریزش دوم" },
+        ],
+      });
+      expect(editedRecipe.titleFa).toBe("رسپی صبحگاهی ویرایش‌شده");
 
-      // 7. Advanced Mode B2B: RoastProfileProposal + RestockOrder CRM
+      // 7. Advanced Mode B2B gating: blocked until enabled, then persists RoastProfileProposal + RestockOrder
+      expect(() =>
+        service.createRestockOrder(taster.id, {
+          buyerNameFa: "کافه دَم",
+          lotTitleFa: "اتیوپی گوجی",
+          lotKind: "green",
+          quantityKg: 30,
+          requestedDateFa: "۱۵ آذر",
+        }),
+      ).toThrow(BloomyDomainError);
+
       service.setAdvancedMode(taster.id, true);
       const proposal = service.submitRoastProfileProposal(taster.id, {
         roasteryId: "roast-saye",
