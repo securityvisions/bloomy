@@ -2,6 +2,8 @@ node_modules/
 .next/
 out/
 coverage/
+next-env.d.ts
+tsconfig.tsbuildinfo
 data/*.db
 data/*.db-shm
 data/*.db-wal
